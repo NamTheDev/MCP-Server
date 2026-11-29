@@ -61,14 +61,15 @@ export function parseWhen(input: string): Date | null {
   return Number.isNaN(fallback.getTime()) ? null : fallback;
 }
 
+const DELTA_UNITS: readonly (readonly [number, string])[] = [
+  [YEAR, "year"], [MONTH, "month"], [WEEK, "week"],
+  [DAY, "day"], [HOUR, "hour"], [MIN, "minute"], [SEC, "second"],
+];
+
 export function humanDelta(ms: number): string {
   const past = ms < 0;
   const abs = Math.abs(ms);
-  const table: [number, string][] = [
-    [YEAR, "year"], [MONTH, "month"], [WEEK, "week"],
-    [DAY, "day"], [HOUR, "hour"], [MIN, "minute"], [SEC, "second"],
-  ];
-  for (const [unit, name] of table) {
+  for (const [unit, name] of DELTA_UNITS) {
     if (abs >= unit) {
       const n = Math.round(abs / unit);
       const label = `${n} ${name}${n === 1 ? "" : "s"}`;
