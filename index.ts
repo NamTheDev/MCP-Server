@@ -10,6 +10,7 @@ import { registerAgentTools } from "./tools/agent";
 import { registerKnowledgeTools } from "./tools/knowledge";
 import { registerReminderTools } from "./tools/reminder";
 import { registerDiscordTools } from "./tools/discord";
+import { registerTerminalTools } from "./tools/terminal";
 import { startReminderScheduler } from "./utils/reminder-scheduler";
 import { reqContext } from "./utils/context";
 import { startDiscordGateway } from "./utils/discord-gateway";
@@ -40,6 +41,7 @@ for (const [name, registrars] of Object.entries(GROUPS)) {
   handlers.set(`/mcp/${name}`, mount(name, registrars));
 }
 handlers.set("/mcp", mount("all", Object.values(GROUPS).flat()));
+handlers.set("/mcp/terminal", mount("terminal", [registerTerminalTools]));
 
 const validateHost = localhostHostValidation();
 const validateOrigin = localhostOriginValidation();
@@ -48,6 +50,12 @@ const http = createServer((req, res) => {
   if (!validateHost(req, res) || !validateOrigin(req, res)) return;
 
   const pathname = (req.url ?? "/").split("?", 1)[0]?.replace(/\/+$/, "") || "/";
+
+  if (pathname === "/mcp/terminal" && req.socket.remoteAddress !== "127.0.0.1" &&
+      req.socket.remoteAddress !== "::1" && req.socket.remoteAddress !== "::ffff:127.0.0.1") {
+    res.writeHead(403).end("Terminal tools require a loopback connection.");
+    return;
+  }
 
   if (req.method === "GET" && pathname === "/health") {
     res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");

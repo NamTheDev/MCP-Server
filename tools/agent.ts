@@ -26,7 +26,7 @@ export function registerAgentTools(server: McpServer): void {
     "get_skill",
     {
       description:
-        "Fetch a skill's full guidance document by name. Call this before using the reminders or knowledge tools for the first time.",
+        "Fetch a skill's full guidance document by name. Call this before using the reminder, knowledge, or terminal tools for the first time.",
       inputSchema: { name: z.string().min(1) },
     },
     async ({ name }) => {

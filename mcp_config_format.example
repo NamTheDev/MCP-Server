@@ -2,6 +2,9 @@
   "mcpServers": {
     "assistant": {
       "url": "http://127.0.0.1:3737/mcp"
+    },
+    "assistant-terminal": {
+      "url": "http://127.0.0.1:3737/mcp/terminal"
     }
   }
 }
