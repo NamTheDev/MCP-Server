@@ -67,14 +67,15 @@ export function registerKnowledgeTools(server: McpServer): void {
     "list_knowledge",
     {
       description:
-        "List all knowledge entries (name, tags, description, section titles). Optional tag filter.",
-      inputSchema: { tag: z.string().optional() },
+        "List active knowledge entries by default. Set archived to true to list archived entries. Optional tag filter.",
+      inputSchema: { tag: z.string().optional(), archived: z.boolean().optional() },
     },
-    async ({ tag }) => {
-      const rows = kstatements.listKnowledge.all();
+    async ({ tag, archived = false }) => {
+      const rows = kstatements.listKnowledge.all(Number(archived));
       const filtered = tag ? rows.filter((r) => readTags(r).includes(tag)) : rows;
       if (filtered.length === 0) {
-        return ok(tag ? `No entries tagged "${tag}".` : "No knowledge stored.");
+        const status = archived ? "archived" : "active";
+        return ok(tag ? `No ${status} entries tagged "${tag}".` : `No ${status} entries.`);
       }
       const out = filtered.map((r) => {
         const tags = readTags(r);
@@ -90,11 +91,11 @@ export function registerKnowledgeTools(server: McpServer): void {
     "search_knowledge",
     {
       description:
-        "Substring search across entry names, descriptions, and section titles/content.",
-      inputSchema: { query: z.string().min(1) },
+        "Search active entries by name, description, or section title/content. Set archived to true to search archived entries.",
+      inputSchema: { query: z.string().min(1), archived: z.boolean().optional() },
     },
-    async ({ query }) => {
-      const hits = kstatements.search.all(query);
+    async ({ query, archived = false }) => {
+      const hits = kstatements.search.all(query, Number(archived));
       if (hits.length === 0) return ok(`No matches for "${query}".`);
       const out: string[] = [];
       for (const h of hits) {
@@ -273,6 +274,32 @@ export function registerKnowledgeTools(server: McpServer): void {
       if (!sec) return err(`No section "${t}" in "${slug}".`);
       kstatements.removeSection.run(sec.id);
       return ok(`Removed section "${t}" from "${slug}".`);
+    },
+  );
+
+  server.registerTool(
+    "archive_knowledge",
+    {
+      description: "Hide an entry from active lists and searches while keeping its content readable by name.",
+      inputSchema: { name: z.string().min(1) },
+    },
+    async ({ name }) => {
+      const slug = slugify(name);
+      if (!kstatements.setArchived.get(slug, 1)) return err(`No entry "${slug}".`);
+      return ok(`Archived "${slug}".`);
+    },
+  );
+
+  server.registerTool(
+    "restore_knowledge",
+    {
+      description: "Return a knowledge entry to active lists and searches.",
+      inputSchema: { name: z.string().min(1) },
+    },
+    async ({ name }) => {
+      const slug = slugify(name);
+      if (!kstatements.setArchived.get(slug, 0)) return err(`No entry "${slug}".`);
+      return ok(`Restored "${slug}".`);
     },
   );
 

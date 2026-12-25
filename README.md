@@ -10,6 +10,10 @@ See [AI_DISCLAIMER.md](AI_DISCLAIMER.md) for the full disclosure.
 
 An MCP server over HTTP that gives an AI assistant tools.
 
+Run `bun start` and use [mcp_config_format.example](mcp_config_format.example) as
+the MCP client configuration for LM Studio. The example connects to the combined
+endpoint. Use `http://127.0.0.1:3737/mcp/knowledge` for knowledge tools only.
+
 ## Resources
 
 - [Commit message format](commit_message_format.txt)

@@ -1,18 +1,20 @@
 # Knowledge Skill
 
-Nine tools for a slug-keyed knowledge store. Load this once before first use.
+Tools for a slug-keyed knowledge store. Load this once before first use.
 
 ## Tools
 
 - `store_knowledge(name, description, sections[{title, description, content}], tags?)`
-- `list_knowledge(tag?)` — all entries, or filter by tag
-- `search_knowledge(query)` — substring across names, descriptions, titles, content
+- `list_knowledge(tag?, archived?)` — active entries by default, archived entries with `archived=true`
+- `search_knowledge(query, archived?)` — substring search with the same archive filter
 - `read_knowledge(name, section?)` — index if no section; markdown if section given
 - `update_knowledge(name, description?, tags?, new_name?)`
 - `add_section(name, section)`
 - `update_section(name, title, description?, content?, new_title?)`
 - `remove_section(name, title)`
-- `remove_knowledge(name)`
+- `archive_knowledge(name)` — hide from active lists and searches, retaining content and the entry name
+- `restore_knowledge(name)` — return to active lists and searches
+- `remove_knowledge(name)` — permanently delete the entry and its sections
 
 ## Examples
 
@@ -60,4 +62,4 @@ User: "Forget the particles entry."
 - Every section needs non-empty title, description, content. Write descriptions yourself — never ask the user.
 - `content` is the user's text VERBATIM. Never invent facts or elaborate.
 - Tags in `update_knowledge` REPLACE the array. Pass old ∪ new to append.
-- If nothing matches, say "nothing stored on that" and stop.
+- Read archived entries by name with `read_knowledge`. Use `archived=true` to look for them when requested.

@@ -28,6 +28,13 @@ kdb.exec(`
     ON knowledge_sections(knowledge_id, position);
 `);
 
+kdb.transaction(() => {
+  const columns = kdb.query<{ name: string }, []>("PRAGMA table_info(knowledge)").all();
+  if (!columns.some((column) => column.name === "archived")) {
+    kdb.exec("ALTER TABLE knowledge ADD COLUMN archived INTEGER NOT NULL DEFAULT 0");
+  }
+}).immediate();
+
 export type KnowledgeRow = {
   id: number;
   name: string;
@@ -49,8 +56,11 @@ export const kstatements = {
   getKnowledge: kdb.prepare<KnowledgeRow, [string]>(
     "SELECT * FROM knowledge WHERE name = ?1",
   ),
-  listKnowledge: kdb.prepare<KnowledgeRow, []>(
-    "SELECT * FROM knowledge ORDER BY created_at ASC",
+  listKnowledge: kdb.prepare<KnowledgeRow, [number]>(
+    "SELECT * FROM knowledge WHERE archived = ?1 ORDER BY created_at ASC",
+  ),
+  setArchived: kdb.prepare<{ id: number }, [string, number]>(
+    "UPDATE knowledge SET archived = ?2 WHERE name = ?1 RETURNING id",
   ),
   insertKnowledge: kdb.prepare<KnowledgeRow, [string, string, string, number]>(
     "INSERT INTO knowledge (name, description, tags, created_at) VALUES (?1, ?2, ?3, ?4) RETURNING *",
@@ -83,14 +93,15 @@ export const kstatements = {
   nextPosition: kdb.prepare<{ next: number | null }, [number]>(
     "SELECT MAX(position) + 1 AS next FROM knowledge_sections WHERE knowledge_id = ?1",
   ),
-  search: kdb.prepare<{ name: string }, [string]>(
+  search: kdb.prepare<{ name: string }, [string, number]>(
     `SELECT DISTINCT k.name AS name
    FROM knowledge k
    LEFT JOIN knowledge_sections s ON s.knowledge_id = k.id
-  WHERE instr(lower(k.name),        lower(?1)) > 0
+  WHERE k.archived = ?2
+    AND (instr(lower(k.name),       lower(?1)) > 0
      OR instr(lower(k.description), lower(?1)) > 0
      OR instr(lower(s.title),       lower(?1)) > 0
-     OR instr(lower(s.content),     lower(?1)) > 0
+     OR instr(lower(s.content),     lower(?1)) > 0)
   ORDER BY k.name ASC`,
   ),
 };
