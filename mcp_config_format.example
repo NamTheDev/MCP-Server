@@ -1,7 +1,16 @@
 {
   "mcpServers": {
-    "assistant": {
-      "url": "http://127.0.0.1:3737/mcp"
+    "assistant-agent": {
+      "url": "http://127.0.0.1:3737/mcp/agent"
+    },
+    "assistant-reminder": {
+      "url": "http://127.0.0.1:3737/mcp/reminder"
+    },
+    "assistant-knowledge": {
+      "url": "http://127.0.0.1:3737/mcp/knowledge"
+    },
+    "assistant-discord": {
+      "url": "http://127.0.0.1:3737/mcp/discord"
     },
     "assistant-terminal": {
       "url": "http://127.0.0.1:3737/mcp/terminal"

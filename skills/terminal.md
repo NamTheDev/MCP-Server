@@ -1,9 +1,15 @@
 # Local Terminal Skill
 
-Use `read_local_file(path)` for summaries or analysis of local UTF-8 text files.
-Read only files the user asked you to inspect. Ask for the directory-relative
-path if it is unknown. The tool returns JSON with the relative path, byte count,
-and full text for successful reads up to 16 KiB.
+Use `fetch_local_tree({path, depth})` to locate files inside the directory the
+user asked you to inspect. It defaults to the configured root and depth 2,
+with at most 200 entries. Deeper levels, symlinks, errors, and truncation may
+leave parts of the tree unlisted. File names provide navigation only.
+
+Use `read_local_file({path})` for one UTF-8 file or
+`read_local_file({paths: [...]})` for up to four files. Each successful result
+contains the relative path, byte count, and full text up to 16 KiB. Batch
+results include an error for each failed read. Read only files within the
+scope the user requested.
 
 ## Grounding Rules
 

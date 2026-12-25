@@ -11,8 +11,12 @@ See [AI_DISCLAIMER.md](AI_DISCLAIMER.md) for the full disclosure.
 An MCP server over HTTP that gives an AI assistant tools.
 
 Run `bun start` and use [mcp_config_format.example](mcp_config_format.example) as
-the MCP client configuration for LM Studio. The example connects to the combined
-endpoint. Use `http://127.0.0.1:3737/mcp/knowledge` for knowledge tools only.
+the MCP client configuration for LM Studio. In **Program > Install > Edit
+mcp.json**, copy the entries you want into `mcpServers`. Agent, reminders,
+knowledge, Discord, and terminal each have their own entry. Enable
+`assistant-agent` for `list_skills` and `get_skill`. If you switch an existing
+setup to these entries, remove its combined `assistant` entry to avoid duplicate
+tools. The combined `/mcp` URL remains available for existing clients.
 
 ### Local File Reading
 
@@ -22,8 +26,9 @@ trusted users. Keep the terminal endpoint local and outside reverse proxies.
 
 In LM Studio, open **Program > Install > Edit mcp.json** and merge the
 `assistant-terminal` entry from the example into your existing `mcpServers`.
-Save the config and refresh the server. The terminal endpoint reads UTF-8 files
-up to 16 KiB using paths relative to the configured directory.
+Save the config and refresh the server. Use `fetch_local_tree` to browse by
+relative path, and `read_local_file` with `path` for one UTF-8 file or `paths`
+for up to four files of 16 KiB each.
 
 ## Resources
 
