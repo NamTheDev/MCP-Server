@@ -18,17 +18,19 @@ knowledge, Discord, and terminal each have their own entry. Enable
 setup to these entries, remove its combined `assistant` entry to avoid duplicate
 tools. The combined `/mcp` URL remains available for existing clients.
 
-### Local File Reading
+### Local Files and Folders
 
-Start the server with `MCP_TERMINAL_ROOT=/absolute/path/to/shared-files bun start`.
-Use a directory of files you intend to share and keep it writable only by
-trusted users. Keep the terminal endpoint local and outside reverse proxies.
+Start the server with `bun start`. Terminal tools accept absolute paths, `~`
+for the server user's home, and paths relative to the server's working
+directory. They can access any location the server's OS account can access.
+Keep this endpoint on loopback and outside reverse proxies.
 
 In LM Studio, open **Program > Install > Edit mcp.json** and merge the
 `assistant-terminal` entry from the example into your existing `mcpServers`.
-Save the config and refresh the server. Use `fetch_local_tree` to browse by
-relative path, and `read_local_file` with `path` for one UTF-8 file or `paths`
-for up to four files of 16 KiB each.
+Save the config and refresh the server. Use `fetch_local_tree` to browse,
+`find_local_paths` to search by name, and `read_local_file` to view up to four
+UTF-8 files of 16 KiB each. The remaining tools create directories, create or
+replace text files, move or rename paths, and permanently delete paths.
 
 ## Resources
 

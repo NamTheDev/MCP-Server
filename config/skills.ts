@@ -7,7 +7,7 @@ type SkillMeta = { file: string; description: string };
 export const SKILLS: Record<string, SkillMeta> = {
   terminal: {
     file: "terminal.md",
-    description: "Read local text files and ground summaries and analysis in line references.",
+    description: "Find, read, and modify local files and folders, and ground analysis in line references.",
   },
   reminder: {
     file: "reminder.md",

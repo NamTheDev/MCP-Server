@@ -1,15 +1,31 @@
 # Local Terminal Skill
 
-Use `fetch_local_tree({path, depth})` to locate files inside the directory the
-user asked you to inspect. It defaults to the configured root and depth 2,
+Use absolute paths, `~` for the server user's home, or paths relative to the
+server's working directory. Use `fetch_local_tree({path, depth})` to browse
+the directory the user asked you to inspect. It defaults to the server working directory and depth 2,
 with at most 200 entries. Deeper levels, symlinks, errors, and truncation may
-leave parts of the tree unlisted. File names provide navigation only.
+leave parts of the tree unlisted. Use `find_local_paths({path, name, depth})`
+to find absolute paths by partial name. Report scan limits and unreadable
+directories before concluding that a path wasn't found. File names provide
+navigation only.
 
 Use `read_local_file({path})` for one UTF-8 file or
 `read_local_file({paths: [...]})` for up to four files. Each successful result
-contains the relative path, byte count, and full text up to 16 KiB. Batch
+contains the absolute path, byte count, and full text up to 16 KiB. Batch
 results include an error for each failed read. Read only files within the
 scope the user requested.
+
+## Changes
+
+- Use `create_local_directory` for folders and `write_local_file` with
+  `mode: "create"` for new files or `mode: "replace"` for full replacements.
+  Read existing text before editing so unrelated content is preserved.
+- Use `move_local_path` for an exact rename or move. Check the destination and
+  replace an existing entry only when requested.
+- Use `delete_local_path` only for user-specified targets. Set `recursive: true`
+  only when deletion of the directory contents was requested.
+- Check the tool result before claiming success. When relevant, verify changes
+  with a fresh read or directory listing.
 
 ## Grounding Rules
 
