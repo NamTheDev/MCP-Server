@@ -32,6 +32,11 @@ Save the config and refresh the server. Use `fetch_local_tree` to browse,
 UTF-8 files of 16 KiB each. The remaining tools create directories, create or
 replace text files, move or rename paths, and permanently delete paths.
 
+Use `search_local_file_contents_for_keyword` to search for literal text across
+files and `read_local_file_line_range` to verify nearby lines. Keyword search
+requires ripgrep (`rg`) on the server's `PATH` and respects its ignore and
+hidden-file defaults when walking a directory.
+
 ## Resources
 
 - [Commit message format](commit_message_format.txt)

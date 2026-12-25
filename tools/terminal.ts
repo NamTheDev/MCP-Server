@@ -11,6 +11,9 @@ const MAX_FILES = 4;
 const MAX_ENTRIES = 200;
 const MAX_SEARCH_ENTRIES = 10_000;
 const MAX_MATCHES = 100;
+const MAX_TEXT_SCAN_BYTES = 16 * 1024 * 1024;
+const MAX_SEARCH_OUTPUT_BYTES = 256 * 1024;
+const MAX_LINE_CHARS = 512;
 const pathSchema = z.string().min(1).max(4096);
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 
@@ -28,30 +31,128 @@ function describeError(error: unknown, action: string): string {
   return `Could not ${action}${code ? ` (${code})` : ""}.`;
 }
 
-async function readLocalFile(path: string) {
-  const target = localPath(path);
-  const file = await open(target, constants.O_RDONLY | constants.O_NONBLOCK);
+async function readFilePrefix(path: string, limit: number) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const info = await file.stat();
     if (!info.isFile()) throw new TerminalError("Only regular files can be read.");
-    if (info.size > MAX_BYTES) throw new TerminalError("File exceeds the 16 KiB limit.");
-    const bytes = Buffer.alloc(MAX_BYTES + 1);
+    const bytes = Buffer.alloc(limit + 1);
     let length = 0;
     while (length < bytes.length) {
       const { bytesRead } = await file.read(bytes, length, bytes.length - length, length);
       if (bytesRead === 0) break;
       length += bytesRead;
     }
-    if (length > MAX_BYTES) throw new TerminalError("File exceeds the 16 KiB limit.");
-    const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
-      .decode(bytes.subarray(0, length));
-    if (/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(content)) {
-      throw new TerminalError("File contains binary control characters.");
-    }
-    return { path: target, bytes: length, content };
+    return { bytes: bytes.subarray(0, length), truncated: length > limit || info.size > limit };
   } finally {
     await file.close();
   }
+}
+
+function decodeText(bytes: Uint8Array): string {
+  const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  if (/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(content)) {
+    throw new TerminalError("File contains binary control characters.");
+  }
+  return content;
+}
+
+async function readLocalFile(path: string) {
+  const target = localPath(path);
+  const { bytes, truncated } = await readFilePrefix(target, MAX_BYTES);
+  if (truncated) throw new TerminalError("File exceeds the 16 KiB limit. Use read_local_file_line_range.");
+  return { path: target, bytes: bytes.length, content: decodeText(bytes) };
+}
+
+function lineExcerpt(text: string) {
+  return { text: text.slice(0, MAX_LINE_CHARS), textTruncated: text.length > MAX_LINE_CHARS };
+}
+
+async function readLineRange(path: string, startLine: number, endLine: number) {
+  const target = localPath(path);
+  const { bytes, truncated } = await readFilePrefix(target, MAX_TEXT_SCAN_BYTES);
+  const lines = [];
+  let offset = 0;
+  for (let line = 1; line <= endLine && offset < bytes.length; line++) {
+    const newline = bytes.indexOf(10, offset);
+    if (truncated && (newline === -1 || newline >= MAX_TEXT_SCAN_BYTES)) break;
+    const end = newline === -1 ? bytes.length : newline;
+    if (line >= startLine) {
+      const text = decodeText(bytes.subarray(offset, end)).replace(/\r$/, "");
+      lines.push({ line, ...lineExcerpt(text) });
+    }
+    offset = end + 1;
+  }
+  return {
+    path: target,
+    startLine,
+    endLine,
+    lines,
+    scanLimitReached: truncated && lines.at(-1)?.line !== endLine,
+  };
+}
+
+type RipgrepMatch = {
+  type: "match";
+  data: {
+    path: { text?: string };
+    lines: { text?: string };
+    line_number: number;
+  };
+};
+
+async function searchFileContents(path: string, keyword: string, glob?: string) {
+  const executable = Bun.which("rg");
+  if (!executable) throw new TerminalError("Install ripgrep (rg) and put it on the server PATH to search file contents.");
+  const target = localPath(path);
+  const info = await lstat(await realpath(target));
+  if (!info.isDirectory() && !info.isFile()) throw new TerminalError("Search a directory or a regular file.");
+  const search = Bun.spawn([
+    executable, "--no-config", "--json", "--fixed-strings", "--ignore-case",
+    "--max-filesize", "16M", "--threads", "2", ...(glob ? [`--glob=${glob}`] : []),
+    "-e", keyword, "--", target,
+  ], { stdout: "pipe", stderr: "ignore", timeout: 5000 });
+  const matches: { path: string; line: number; text: string; textTruncated: boolean }[] = [];
+  const decoder = new TextDecoder();
+  let outputBytes = 0;
+  let pending = "";
+  let limit: "matches" | "output" | undefined;
+  let skippedMatches = 0;
+  let finished = false;
+  try {
+    for await (const chunk of search.stdout) {
+      outputBytes += chunk.byteLength;
+      if (outputBytes > MAX_SEARCH_OUTPUT_BYTES) {
+        limit = "output";
+        break;
+      }
+      pending += decoder.decode(chunk, { stream: true });
+      const records = pending.split("\n");
+      pending = records.pop() ?? "";
+      for (const record of records) {
+        const event = JSON.parse(record) as RipgrepMatch;
+        if (event.type !== "match") continue;
+        const { path: file, lines, line_number: line } = event.data;
+        if (file.text === undefined || lines.text === undefined) {
+          skippedMatches++;
+          continue;
+        }
+        matches.push({ path: file.text, line, ...lineExcerpt(lines.text.replace(/\r?\n$/, "")) });
+        if (matches.length === 50) {
+          limit = "matches";
+          break;
+        }
+      }
+      if (limit) break;
+    }
+    finished = !limit;
+  } finally {
+    if (!finished && search.exitCode === null) search.kill();
+    await search.exited;
+  }
+  const issue = limit ?? (search.signalCode ? "Search stopped before completion (5-second time limit)." :
+    search.exitCode !== 0 && search.exitCode !== 1 ? "Search could not read all requested paths." : undefined);
+  return { path: target, keyword, matches, skippedMatches, incomplete: Boolean(issue || skippedMatches), issue };
 }
 
 type TreeEntry = {
@@ -219,6 +320,51 @@ export function registerTerminalTools(server: McpServer): void {
         return ok(JSON.stringify(await findLocalPaths(path, name, depth)));
       } catch (error) {
         return err(describeError(error, "search the requested directory"));
+      }
+    },
+  );
+
+  server.registerTool(
+    "search_local_file_contents_for_keyword",
+    {
+      description: "Find lines containing a literal keyword (case-insensitive) in one file or recursively across a directory. Returns absolute paths, 1-based line numbers, and snippets. Respects ripgrep ignore and hidden-file defaults. Searches files up to 16 MiB. Stops at 50 matches, an output limit, or 5 seconds.",
+      inputSchema: {
+        path: pathSchema.default(".").describe("File or directory to search."),
+        keyword: z.string().min(1).max(256).regex(/^[^\r\n\0]+$/),
+        glob: z.string().min(1).max(256).optional().describe("Optional file filter such as *.log."),
+      },
+      annotations: readOnly,
+    },
+    async ({ path, keyword, glob }) => {
+      try {
+        const result = await searchFileContents(path, keyword, glob);
+        const response = JSON.stringify(result);
+        return result.issue && result.matches.length === 0 ? err(response) : ok(response);
+      } catch (error) {
+        return err(describeError(error, "search file contents"));
+      }
+    },
+  );
+
+  server.registerTool(
+    "read_local_file_line_range",
+    {
+      description: "Read a specific inclusive range of 1-based lines from a UTF-8 file. Use after keyword search to check surrounding context. Returns up to 100 lines from the first 16 MiB, with excerpts capped at 512 characters per line.",
+      inputSchema: {
+        path: pathSchema,
+        start_line: z.number().int().min(1).max(MAX_TEXT_SCAN_BYTES),
+        end_line: z.number().int().min(1).max(MAX_TEXT_SCAN_BYTES),
+      },
+      annotations: readOnly,
+    },
+    async ({ path, start_line, end_line }) => {
+      if (end_line < start_line || end_line - start_line >= 100) {
+        return err("Supply an inclusive range of 1 to 100 lines.");
+      }
+      try {
+        return ok(JSON.stringify(await readLineRange(path, start_line, end_line)));
+      } catch (error) {
+        return err(describeError(error, "read the requested lines"));
       }
     },
   );

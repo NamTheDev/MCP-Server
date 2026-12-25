@@ -9,6 +9,14 @@ to find absolute paths by partial name. Report scan limits and unreadable
 directories before concluding that a path wasn't found. File names provide
 navigation only.
 
+Use `search_local_file_contents_for_keyword({path, keyword, glob?})` to find
+literal text, optionally filtering files with a pattern such as `*.log`.
+Matches include an absolute path and line number. Search can omit ignored,
+hidden, binary, or oversized files. Check `incomplete` before making claims
+about coverage. Use `read_local_file_line_range({path, start_line, end_line})`
+to verify nearby lines before quoting a match. A result marked
+`textTruncated` contains only an excerpt.
+
 Use `read_local_file({path})` for one UTF-8 file or
 `read_local_file({paths: [...]})` for up to four files. Each successful result
 contains the absolute path, byte count, and full text up to 16 KiB. Batch
